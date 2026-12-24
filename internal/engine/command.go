@@ -30,8 +30,9 @@ type stage struct {
 }
 
 type stageInput struct {
-	table *table.Table
-	piped bool
+	table        *table.Table
+	piped        bool
+	builtinsOnly bool
 }
 
 func (st *stage) expand(ctx context.Context, s *Session, stderr io.Writer) error {
@@ -177,7 +178,7 @@ func (s *Session) execWords(ctx context.Context, st *stage, input stageInput, st
 	s.mu.Lock()
 	fn, isFunction := s.funcs[name]
 	s.mu.Unlock()
-	if spec, ok := builtins.find(name); ok && !isFunction {
+	if spec, ok := builtins.find(name); ok && !isFunction && !s.prefersInstalled(spec, st.words, input) {
 		if input.piped && spec.input == pipeTable {
 			text, err := io.ReadAll(std.in)
 			if err != nil {

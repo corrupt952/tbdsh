@@ -191,21 +191,21 @@ func TestProcessSubstitution(t *testing.T) {
 	t.Run("procsub out with builtin tee", func(t *testing.T) {
 		tmp := t.TempDir()
 		outFile := filepath.Join(tmp, "out.txt")
-		s, _, errBuf := newHereDocTestSession(t)
+		installOnly(t, map[string]string{"wc": `PATH=/usr/bin:/bin exec wc "$@"`, "printf": `printf "$@"`})
+		s, out, errBuf := newHereDocTestSession(t)
 		res := s.Exec(ctx, `printf "a\nb\nc\n" | tee >(wc -l > `+outFile+`)`)
 		if res.Err != nil || res.ExitCode != 0 {
 			t.Fatalf("exec failed: code=%d err=%v stderr=%s", res.ExitCode, res.Err, errBuf.String())
 		}
-		if res.Table == nil || res.Table.RowCount() != 3 {
-			t.Fatalf("expected 3 rows from tee, got tbl=%v", res.Table)
+		if got := out.String(); got != "a\nb\nc\n" {
+			t.Fatalf("unexpected builtin tee stdout: %q", got)
 		}
 		data, err := os.ReadFile(outFile)
 		if err != nil {
 			t.Fatalf("read out.txt: %v", err)
 		}
-		const csvHeaderAndThreeRows = "4"
-		if got := strings.TrimSpace(string(data)); got != csvHeaderAndThreeRows {
-			t.Fatalf("out.txt got %q, want %q", got, csvHeaderAndThreeRows)
+		if got := strings.TrimSpace(string(data)); got != "3" {
+			t.Fatalf("out.txt got %q, want %q", got, "3")
 		}
 	})
 

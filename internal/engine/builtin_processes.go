@@ -47,7 +47,8 @@ var processBuiltins = []builtinSpec{
 			{"--watch", "stream live updates"},
 			{"--count", "number of watch frames"},
 		},
-		columns: psSchema.columns(),
+		columns:   psSchema.columns(),
+		installed: whenUnsupported(parses(parseProcessArgs)),
 		run: func(ctx context.Context, s *Session, call builtinCall) builtinResult {
 			return tableOrStatus(s.builtinPS(ctx, call.args, call.stdout, call.stderr))
 		},
@@ -94,7 +95,11 @@ func buildPortsTable(ports []sys.PortInfo, tcpOnly, udpOnly bool) *table.Table {
 }
 
 func (s *Session) builtinPS(ctx context.Context, args []string, stdout, stderr io.Writer) (*table.Table, int) {
-	return s.snapshotOrWatch(ctx, newFlagSet("ps"), args, stdout, stderr, func(ctx context.Context) (*table.Table, error) {
+	req, err := parseProcessArgs(args)
+	if err != nil {
+		return nil, reportFailure(stderr, err)
+	}
+	return s.snapshotOrWatch(ctx, req, stdout, stderr, func(ctx context.Context) (*table.Table, error) {
 		procs, err := sys.ListProcesses(ctx)
 		if err != nil {
 			return nil, err
@@ -109,7 +114,11 @@ func (s *Session) builtinPorts(ctx context.Context, args []string, stdout, stder
 	flags.toggle(&includeAll, "-a", "--all")
 	flags.toggle(&tcpOnly, "--tcp")
 	flags.toggle(&udpOnly, "--udp")
-	return s.snapshotOrWatch(ctx, flags, args, stdout, stderr, func(ctx context.Context) (*table.Table, error) {
+	req, err := parseSnapshotArgs(flags, args)
+	if err != nil {
+		return nil, reportFailure(stderr, err)
+	}
+	return s.snapshotOrWatch(ctx, req, stdout, stderr, func(ctx context.Context) (*table.Table, error) {
 		ports, err := sys.ListPorts(ctx, includeAll)
 		if err != nil {
 			return nil, err
@@ -118,24 +127,34 @@ func (s *Session) builtinPorts(ctx context.Context, args []string, stdout, stder
 	})
 }
 
-func (s *Session) snapshotOrWatch(ctx context.Context, flags *flagSet, args []string, stdout, stderr io.Writer, fetch func(context.Context) (*table.Table, error)) (*table.Table, int) {
-	watching := false
-	schedule := frameSchedule{interval: defaultWatchInterval}
-	flags.watch(&watching, &schedule.interval)
-	flags.integer(&schedule.count, 1, "--count")
+type snapshotRequest struct {
+	command  string
+	watching bool
+	schedule frameSchedule
+}
+
+func parseProcessArgs(args []string) (snapshotRequest, error) {
+	return parseSnapshotArgs(newFlagSet("ps"), args)
+}
+
+func parseSnapshotArgs(flags *flagSet, args []string) (snapshotRequest, error) {
+	req := snapshotRequest{command: flags.command, schedule: frameSchedule{interval: defaultWatchInterval}}
+	flags.watch(&req.watching, &req.schedule.interval)
+	flags.integer(&req.schedule.count, 1, "--count")
 	operands, err := flags.parse(args)
 	if err == nil && len(operands) > 0 {
 		err = tooManyArguments(flags.command)
 	}
-	if err != nil {
-		return nil, reportFailure(stderr, err)
-	}
-	if watching {
-		return nil, s.watchTable(ctx, flags.command, schedule, stdout, stderr, fetch)
+	return req, err
+}
+
+func (s *Session) snapshotOrWatch(ctx context.Context, req snapshotRequest, stdout, stderr io.Writer, fetch func(context.Context) (*table.Table, error)) (*table.Table, int) {
+	if req.watching {
+		return nil, s.watchTable(ctx, req.command, req.schedule, stdout, stderr, fetch)
 	}
 	tbl, err := fetch(ctx)
 	if err != nil {
-		fmt.Fprintf(stderr, "%s: %v\n", flags.command, err)
+		fmt.Fprintf(stderr, "%s: %v\n", req.command, err)
 		return nil, 1
 	}
 	return tbl, 0

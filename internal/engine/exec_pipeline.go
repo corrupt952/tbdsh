@@ -204,7 +204,7 @@ func (s *Session) planSegment(ctx context.Context, stages []*stage, input stageI
 			plan.sortTake, plan.lineLimit = true, limit
 		}
 	} else {
-		plan.processes = s.leadingProcesses(ctx, stages, stderr)
+		plan.processes = s.leadingProcesses(ctx, stages, input, stderr)
 	}
 	if plan.processes > 0 {
 		plan.length = plan.processes
@@ -245,16 +245,17 @@ func (s *Session) leadingSortTake(ctx context.Context, stages []*stage, stderr i
 	return limit, err == nil && limit >= 0
 }
 
-func (s *Session) leadingProcesses(ctx context.Context, stages []*stage, stderr io.Writer) int {
+func (s *Session) leadingProcesses(ctx context.Context, stages []*stage, input stageInput, stderr io.Writer) int {
 	for i, st := range stages {
-		if !s.runsAsProcess(ctx, st, stderr) {
+		if !s.runsAsProcess(ctx, st, input, stderr) {
 			return i
 		}
+		input = stageInput{piped: true}
 	}
 	return len(stages)
 }
 
-func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer) bool {
+func (s *Session) runsAsProcess(ctx context.Context, st *stage, input stageInput, stderr io.Writer) bool {
 	if !canRunProcessGroups || st.cmd.Remote != nil || len(st.cmd.Args) == 0 || st.cmd.HasRawArgs() || s.isReadOnly() {
 		return false
 	}
@@ -268,10 +269,10 @@ func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer
 			return false
 		}
 	}
-	if _, isTable, err := s.namedTable(st.cmd); isTable || err != nil || s.runsInShell(st.cmd.Args[0].Raw) {
+	if _, isTable, err := s.namedTable(st.cmd); isTable || err != nil || s.alwaysRunsInShell(st.cmd.Args[0].Raw) {
 		return false
 	}
-	if st.expand(ctx, s, stderr) != nil || len(st.words) == 0 || s.runsInShell(st.words[0]) {
+	if st.expand(ctx, s, stderr) != nil || len(st.words) == 0 || s.runsInShell(st.words, input) {
 		return false
 	}
 	path, err := s.lookPath(st.words[0])
@@ -281,11 +282,21 @@ func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer
 	return err == nil
 }
 
-func (s *Session) runsInShell(name string) bool {
+func (s *Session) isFunction(name string) bool {
 	s.mu.Lock()
-	_, isFunction := s.funcs[name]
-	s.mu.Unlock()
-	return isFunction || s.isBuiltin(name)
+	defer s.mu.Unlock()
+	_, ok := s.funcs[name]
+	return ok
+}
+
+func (s *Session) alwaysRunsInShell(name string) bool {
+	spec, isBuiltin := builtins.find(name)
+	return s.isFunction(name) || (isBuiltin && spec.installed == nil)
+}
+
+func (s *Session) runsInShell(words []string, input stageInput) bool {
+	spec, isBuiltin := builtins.find(words[0])
+	return s.isFunction(words[0]) || (isBuiltin && !s.prefersInstalled(spec, words, input))
 }
 
 func (s *Session) leadingTake(ctx context.Context, stages []*stage, stderr io.Writer) (length, limit int, ok bool) {

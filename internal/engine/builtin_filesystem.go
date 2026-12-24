@@ -56,41 +56,45 @@ var filesystemBuiltins = []builtinSpec{
 			{"--workers", "parallel workers"},
 			{"--exclude", "exclude pattern"},
 		},
-		columns: duSchema.columns(),
+		columns:   duSchema.columns(),
+		installed: whenUnsupported(parses(parseDiskUsageArgs)),
 		run: func(ctx context.Context, s *Session, call builtinCall) builtinResult {
 			return tableOrError(s.diskUsage(ctx, call.args))
 		},
 	},
 	{
-		name:     "df",
-		category: categorySource,
-		summary:  "free space per filesystem",
-		readOnly: readOnlyAllowed,
-		flags:    parsesFlags,
-		columns:  dfSchema.columns(),
+		name:      "df",
+		category:  categorySource,
+		summary:   "free space per filesystem",
+		readOnly:  readOnlyAllowed,
+		flags:     parsesFlags,
+		columns:   dfSchema.columns(),
+		installed: whenUnsupported(parses(parseDiskFreeArgs)),
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			return tableOrError(s.diskFree(call.args))
 		},
 	},
 	{
-		name:     "ls",
-		aliases:  []string{"fs"},
-		category: categorySource,
-		summary:  "list files",
-		readOnly: readOnlyAllowed,
-		flags:    parsesFlags,
-		columns:  lsSchema.columns(),
+		name:      "ls",
+		aliases:   []string{"fs"},
+		category:  categorySource,
+		summary:   "list files",
+		readOnly:  readOnlyAllowed,
+		flags:     parsesFlags,
+		columns:   lsSchema.columns(),
+		installed: whenUnsupported(parses(parseListArgs)),
 		run: func(ctx context.Context, s *Session, call builtinCall) builtinResult {
 			return tableOrError(s.listFiles(ctx, call.args))
 		},
 	},
 	{
-		name:     "open",
-		aliases:  []string{"read"},
-		category: categorySource,
-		summary:  "read a data file as a table",
-		readOnly: readOnlyAllowed,
-		operands: atMost(1),
+		name:      "open",
+		aliases:   []string{"read"},
+		category:  categorySource,
+		summary:   "read a data file as a table",
+		readOnly:  readOnlyAllowed,
+		operands:  atMost(1),
+		installed: opensOutsideShell,
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			if len(call.args) < 1 {
 				return failed(fmt.Errorf("%s: missing file path", call.name))
@@ -100,8 +104,14 @@ var filesystemBuiltins = []builtinSpec{
 	},
 }
 
-func (s *Session) diskUsage(ctx context.Context, args []string) (*table.Table, error) {
-	var opts sys.DUOptions
+type diskUsageRequest struct {
+	options sys.DUOptions
+	paths   []string
+}
+
+func parseDiskUsageArgs(args []string) (diskUsageRequest, error) {
+	var req diskUsageRequest
+	opts := &req.options
 	flags := newFlagSet("du")
 	flags.withoutEffect("-h")
 	flags.integer(&opts.MaxDepth, 0, "-d", "--depth")
@@ -113,16 +123,22 @@ func (s *Session) diskUsage(ctx context.Context, args []string) (*table.Table, e
 		opts.Exclude = append(opts.Exclude, pattern)
 		return nil
 	}, "--exclude")
-	operands, err := flags.parse(args)
+	var err error
+	req.paths, err = flags.parse(args)
+	return req, err
+}
+
+func (s *Session) diskUsage(ctx context.Context, args []string) (*table.Table, error) {
+	req, err := parseDiskUsageArgs(args)
 	if err != nil {
 		return nil, err
 	}
-	if len(operands) == 0 {
-		operands = []string{"."}
+	if len(req.paths) == 0 {
+		req.paths = []string{"."}
 	}
 	var entries []sys.DUEntry
-	for _, path := range operands {
-		found, err := sys.DiskUsage(ctx, s.resolvePath(path), opts)
+	for _, path := range req.paths {
+		found, err := sys.DiskUsage(ctx, s.resolvePath(path), req.options)
 		if err != nil {
 			return nil, fmt.Errorf("du: %s: %w", path, err)
 		}
@@ -131,10 +147,14 @@ func (s *Session) diskUsage(ctx context.Context, args []string) (*table.Table, e
 	return duSchema.build(entries), nil
 }
 
-func (s *Session) diskFree(args []string) (*table.Table, error) {
+func parseDiskFreeArgs(args []string) (paths []string, err error) {
 	flags := newFlagSet("df")
 	flags.withoutEffect("-h")
-	paths, err := flags.parse(args)
+	return flags.parse(args)
+}
+
+func (s *Session) diskFree(args []string) (*table.Table, error) {
+	paths, err := parseDiskFreeArgs(args)
 	if err != nil {
 		return nil, err
 	}
@@ -156,22 +176,34 @@ func (s *Session) diskFree(args []string) (*table.Table, error) {
 	return dfSchema.build(entries), nil
 }
 
-func (s *Session) listFiles(ctx context.Context, args []string) (*table.Table, error) {
-	showHidden, recursive := false, false
+type listRequest struct {
+	showHidden bool
+	recursive  bool
+	paths      []string
+}
+
+func parseListArgs(args []string) (listRequest, error) {
+	var req listRequest
 	flags := newFlagSet("ls")
 	flags.withoutEffect("-l", "-h", "-1")
-	flags.toggle(&showHidden, "-a", "-A", "--all")
-	flags.toggle(&recursive, "-r", "-R", "--recursive")
-	paths, err := flags.parse(args)
+	flags.toggle(&req.showHidden, "-a", "-A", "--all")
+	flags.toggle(&req.recursive, "-r", "-R", "--recursive")
+	var err error
+	req.paths, err = flags.parse(args)
+	return req, err
+}
+
+func (s *Session) listFiles(ctx context.Context, args []string) (*table.Table, error) {
+	req, err := parseListArgs(args)
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) == 0 {
-		paths = []string{"."}
+	if len(req.paths) == 0 {
+		req.paths = []string{"."}
 	}
 	var entries []sys.FileEntry
-	for _, path := range paths {
-		found, err := sys.ListFiles(ctx, s.resolvePath(path), recursive, showHidden)
+	for _, path := range req.paths {
+		found, err := sys.ListFiles(ctx, s.resolvePath(path), req.recursive, req.showHidden)
 		if err != nil {
 			return nil, fmt.Errorf("ls: %w", err)
 		}

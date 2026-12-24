@@ -33,7 +33,8 @@ var httpBuiltins = []builtinSpec{
 			}
 			return name + " " + strings.ToLower(req.method)
 		},
-		flags: parsesFlags,
+		flags:     parsesFlags,
+		installed: whenUnsupported(parses(parseHTTPArgs)),
 		run: func(ctx context.Context, s *Session, call builtinCall) builtinResult {
 			return s.builtinHTTP(ctx, call.args, call.stdout)
 		},
@@ -102,7 +103,7 @@ func parseHTTPArgs(args []string) (httpRequest, error) {
 	switch req.method {
 	case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodDelete:
 	default:
-		return req, fmt.Errorf("http: unsupported method %q (use get|post|put|delete)", operands[0])
+		return req, &unsupportedUsageError{message: fmt.Sprintf("http: unsupported method %q (use get|post|put|delete)", operands[0])}
 	}
 	switch len(operands) {
 	case 1:
@@ -111,7 +112,7 @@ func parseHTTPArgs(args []string) (httpRequest, error) {
 		req.url = operands[1]
 		return req, nil
 	default:
-		return req, fmt.Errorf("http: unexpected argument %q", operands[2])
+		return req, &unsupportedUsageError{message: fmt.Sprintf("http: unexpected argument %q", operands[2])}
 	}
 }
 

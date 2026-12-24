@@ -9,11 +9,12 @@ import (
 
 var commandNameBuiltins = []builtinSpec{
 	{
-		name:     "which",
-		aliases:  []string{"type"},
-		category: categoryShell,
-		summary:  "show what a command name refers to",
-		readOnly: readOnlyAllowed,
+		name:      "which",
+		aliases:   []string{"type"},
+		category:  categoryShell,
+		summary:   "show what a command name refers to",
+		installed: whenUnsupported(nil),
+		readOnly:  readOnlyAllowed,
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			return exitStatus(s.builtinWhich(call.args, call.stdout, call.stderr))
 		},

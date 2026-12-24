@@ -96,7 +96,7 @@ func TestSecret_UnsetAndList_NeverPrintsTheValue(t *testing.T) {
 func TestNode_ListAndRemove_ShowsRegisteredAddresses(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	s := newLineSession(t.TempDir(), &stdout, &stderr)
-	execAll(t, s, "node add b host2:1", "node add a host1:1", "node list", "node remove a", "node")
+	execAll(t, s, "nodes add b host2:1", "nodes add a host1:1", "nodes list", "nodes remove a", "nodes")
 	if want := "a\thost1:1\nb\thost2:1\nb\thost2:1\n"; stdout.String() != want {
 		t.Fatalf("stdout=%q, want %q", stdout.String(), want)
 	}

@@ -30,13 +30,14 @@ var writerBuiltins = []builtinSpec{
 		run:      runWrite,
 	},
 	{
-		name:     "tee",
-		category: categoryWriter,
-		summary:  "write & pass through",
-		input:    pipeTable,
-		readOnly: readOnlyBlocked,
-		operands: atMost(1),
-		run:      runTee,
+		name:      "tee",
+		category:  categoryWriter,
+		summary:   "write & pass through",
+		input:     pipeTableOrText,
+		installed: whenGivenText,
+		readOnly:  readOnlyBlocked,
+		operands:  atMost(1),
+		run:       runTee,
 	},
 }
 

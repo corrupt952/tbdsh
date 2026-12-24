@@ -40,7 +40,7 @@ var optInBuiltins = []builtinSpec{
 		},
 	},
 	{
-		name:     "node",
+		name:     "nodes",
 		category: categoryOptIn,
 		summary:  "manage remote nodes",
 		flags:    parsesFlags,
@@ -52,7 +52,7 @@ var optInBuiltins = []builtinSpec{
 			{"rm", "remove registered node"},
 		},
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
-			return exitStatus(s.builtinNode(call.args, call.stdout, call.stderr))
+			return exitStatus(s.builtinNodes(call.args, call.stdout, call.stderr))
 		},
 	},
 }
@@ -141,32 +141,32 @@ func (s *Session) secretNames() []string {
 	return names
 }
 
-func (s *Session) builtinNode(args []string, stdout, stderr io.Writer) int {
+func (s *Session) builtinNodes(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "add" {
 		return reportFailure(stderr, s.addNode(args[1:]))
 	}
-	action, operands, err := splitSubcommand("node", args)
+	action, operands, err := splitSubcommand("nodes", args)
 	if err != nil {
 		return reportFailure(stderr, err)
 	}
 	switch action {
 	case "", "list":
 		if len(operands) > 0 {
-			err = tooManyArguments("node list")
+			err = tooManyArguments("nodes list")
 			break
 		}
 		s.listNodes(stdout)
 	case "remove", "rm":
 		err = s.removeNode(operands)
 	default:
-		err = fmt.Errorf("node: unknown subcommand %q", action)
+		err = fmt.Errorf("nodes: unknown subcommand %q", action)
 	}
 	return reportFailure(stderr, err)
 }
 
 func (s *Session) removeNode(operands []string) error {
 	if len(operands) < 1 {
-		return errors.New("node: usage: node remove <name>")
+		return errors.New("nodes: usage: nodes remove <name>")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,7 +193,7 @@ func (s *Session) listNodes(stdout io.Writer) {
 func (s *Session) addNode(args []string) error {
 	var tlsCfg rnet.TLSConfig
 	lease := ""
-	flags := newFlagSet("node add")
+	flags := newFlagSet("nodes add")
 	flags.text(&tlsCfg.CACertPath, "--ca")
 	flags.text(&tlsCfg.CertPath, "--cert")
 	flags.text(&tlsCfg.KeyPath, "--key")
@@ -203,7 +203,7 @@ func (s *Session) addNode(args []string) error {
 		return err
 	}
 	if len(operands) != 2 {
-		return errors.New("node: usage: node add <name> <addr> [--ca ... --cert ... --key ... --lease ...]")
+		return errors.New("nodes: usage: nodes add <name> <addr> [--ca ... --cert ... --key ... --lease ...]")
 	}
 	s.RegisterNode(operands[0], operands[1], tlsCfg, lease)
 	return nil

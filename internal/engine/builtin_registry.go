@@ -103,7 +103,7 @@ func (l operandLimit) allows(args []string) bool {
 }
 
 func tooManyArguments(command string) error {
-	return fmt.Errorf("%s: too many arguments", command)
+	return &unsupportedUsageError{message: command + ": too many arguments"}
 }
 
 type builtinSpec struct {
@@ -118,6 +118,7 @@ type builtinSpec struct {
 	arguments   argumentKind
 	completions hintedValues
 	columns     []columnSpec
+	installed   installedRule
 	run         builtinFunc
 }
 
@@ -259,15 +260,20 @@ func (s *Session) runBuiltin(ctx context.Context, spec *builtinSpec, call builti
 			return spec.denyReadOnly(action, call.stderr)
 		}
 	}
-	operands, err := spec.flags.apply(call.name, call.args)
-	if err == nil && !spec.operands.allows(operands) {
-		err = tooManyArguments(call.name)
-	}
+	operands, err := spec.acceptedArguments(call.name, call.args)
 	if err != nil {
 		return spec.refuse(err, call.stderr)
 	}
 	call.args = operands
 	return spec.run(ctx, s, call)
+}
+
+func (b *builtinSpec) acceptedArguments(name string, args []string) (operands []string, err error) {
+	operands, err = b.flags.apply(name, args)
+	if err == nil && !b.operands.allows(operands) {
+		err = tooManyArguments(name)
+	}
+	return operands, err
 }
 
 func (b *builtinSpec) refuse(err error, stderr io.Writer) builtinResult {

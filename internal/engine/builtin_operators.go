@@ -39,6 +39,7 @@ var operatorBuiltins = []builtinSpec{
 		name:      "rename",
 		category:  categoryOperator,
 		summary:   "rename columns",
+		installed: whenNotPiped,
 		input:     pipeTable,
 		readOnly:  readOnlyAllowed,
 		arguments: columnArguments,
@@ -160,12 +161,13 @@ var operatorBuiltins = []builtinSpec{
 		}),
 	},
 	{
-		name:     "join",
-		category: categoryOperator,
-		summary:  "join tables",
-		flags:    acceptsFlags("-l", "--left"),
-		input:    pipeTable,
-		readOnly: readOnlyAllowed,
+		name:      "join",
+		category:  categoryOperator,
+		summary:   "join tables",
+		installed: whenNotPiped,
+		flags:     acceptsFlags("-l", "--left"),
+		input:     pipeTable,
+		readOnly:  readOnlyAllowed,
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			return tableOrError(s.opJoin(call.input, call.args))
 		},

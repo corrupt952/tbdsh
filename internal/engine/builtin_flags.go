@@ -167,13 +167,20 @@ func (f *flagSet) integer(target *int, min int, names ...string) {
 
 func (f *flagSet) duration(target *time.Duration, min time.Duration, names ...string) {
 	f.value(func(raw string) error {
-		d, err := time.ParseDuration(raw)
+		d, err := parseSecondsOrDuration(raw)
 		if err != nil || d < min {
 			return fmt.Errorf("%s: invalid %s %q", f.command, names[len(names)-1], raw)
 		}
 		*target = d
 		return nil
 	}, names...)
+}
+
+func parseSecondsOrDuration(raw string) (time.Duration, error) {
+	if _, err := strconv.ParseFloat(raw, 64); err == nil {
+		raw += "s"
+	}
+	return time.ParseDuration(raw)
 }
 
 func (f *flagSet) parse(args []string) (operands []string, err error) {

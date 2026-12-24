@@ -49,6 +49,19 @@ du -d 1 ~/src | sort disk_bytes desc | to-csv > usage.csv
 
 `open` picks the format from the file extension. When `where` or `agg` follows it directly, the file is filtered while it is read, and large files are read in chunks instead of being loaded whole.
 
+### Names shared with installed commands
+
+Some builtins share a name with a command you may have installed. A usage the builtin has gives a table, and any other usage runs the installed command with the arguments unchanged.
+
+| You type | What runs |
+|---|---|
+| `ls -la`, `ps`, `open data.csv` | The builtin |
+| `ls -lt`, `ps aux`, `df -T`, `watch -x date` | The installed command |
+| `open .`, `open https://example.com`, `open report.pdf`, `open -a Safari` | The installed `open` |
+| `join a.txt b.txt`, `rename foo bar *.txt` without a pipe before them | The installed command |
+
+`command NAME` always runs the installed command. In a read-only block or a remote query, the usages above that need an installed command fail instead.
+
 ### Units
 
 | Type | Written as |
@@ -75,7 +88,7 @@ tbdsh issue-cert --ca-dir ca --name node1 --server --hosts 192.0.2.10 --out cert
 tbdsh --worker --listen :9443 --node node1 --ca ca/ca.crt --cert certs/node1.crt --key certs/node1.key
 ```
 
-`node add` registers a worker, and `@node1 ps | take 5` queries it. A lease restricts the commands of each stage, not what those commands run themselves, so give access only to people you trust.
+`nodes add` registers a worker, and `@node1 ps | take 5` queries it. A lease restricts the commands of each stage, not what those commands run themselves, so give access only to people you trust.
 
 ## Interactive use
 

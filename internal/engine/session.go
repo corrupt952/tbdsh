@@ -372,7 +372,7 @@ func (s *Session) EvalNodeQuery(ctx context.Context, ops []string, payload []byt
 		if err != nil {
 			return nil, 2, err
 		}
-		out = s.execCommand(ctx, &stage{cmd: cmd}, stageInput{table: out.table}, stdio{out: io.Discard, err: io.Discard})
+		out = s.execCommand(ctx, &stage{cmd: cmd}, stageInput{table: out.table, builtinsOnly: true}, stdio{out: io.Discard, err: io.Discard})
 		if out.err != nil {
 			return nil, out.code, out.err
 		}

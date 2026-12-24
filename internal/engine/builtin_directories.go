@@ -37,11 +37,12 @@ var directoryBuiltins = []builtinSpec{
 		},
 	},
 	{
-		name:     "pwd",
-		category: categoryShell,
-		summary:  "print the current directory",
-		readOnly: readOnlyAllowed,
-		operands: atMost(0),
+		name:      "pwd",
+		category:  categoryShell,
+		summary:   "print the current directory",
+		installed: whenUnsupported(nil),
+		readOnly:  readOnlyAllowed,
+		operands:  atMost(0),
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			fmt.Fprintln(call.stdout, s.Cwd())
 			return exitStatus(0)

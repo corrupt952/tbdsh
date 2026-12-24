@@ -10,12 +10,13 @@ import (
 
 var interactiveBuiltins = []builtinSpec{
 	{
-		name:     "last",
-		category: categoryShell,
-		summary:  "return the previous result table",
-		readOnly: readOnlyAllowed,
-		operands: atMost(0),
-		run:      runLast,
+		name:      "last",
+		category:  categoryShell,
+		summary:   "return the previous result table",
+		installed: whenUnsupported(nil),
+		readOnly:  readOnlyAllowed,
+		operands:  atMost(0),
+		run:       runLast,
 	},
 	{
 		name:     "echo",

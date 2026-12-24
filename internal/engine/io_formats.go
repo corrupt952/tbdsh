@@ -10,26 +10,32 @@ import (
 	"github.com/corrupt952/tbdsh/internal/table"
 )
 
+var dataFileParsers = map[string]func([]byte) (*table.Table, error){
+	".csv":    delimitedBy(','),
+	".tsv":    delimitedBy('\t'),
+	".ltsv":   formats.ParseLTSVTable,
+	".json":   formats.ParseJSONTable,
+	".ndjson": formats.ParseJSONTable,
+	".jsonl":  formats.ParseJSONTable,
+	".toml":   formats.ParseTOMLTable,
+	".yaml":   formats.ParseYAMLTable,
+	".yml":    formats.ParseYAMLTable,
+}
+
+func delimitedBy(separator rune) func([]byte) (*table.Table, error) {
+	return func(data []byte) (*table.Table, error) {
+		return formats.ParseDelimited(bytes.NewReader(data), separator)
+	}
+}
+
 func (s *Session) openFileAsTable(path string) (*table.Table, error) {
 	full := s.resolvePath(path)
 	data, err := os.ReadFile(full)
 	if err != nil {
 		return nil, err
 	}
-	switch strings.ToLower(filepath.Ext(full)) {
-	case ".csv":
-		return formats.ParseDelimited(bytes.NewReader(data), ',')
-	case ".tsv":
-		return formats.ParseDelimited(bytes.NewReader(data), '\t')
-	case ".ltsv":
-		return formats.ParseLTSVTable(data)
-	case ".json", ".ndjson", ".jsonl":
-		return formats.ParseJSONTable(data)
-	case ".toml":
-		return formats.ParseTOMLTable(data)
-	case ".yaml", ".yml":
-		return formats.ParseYAMLTable(data)
-	default:
-		return formats.TableFromLines(data), nil
+	if parse := dataFileParsers[strings.ToLower(filepath.Ext(full))]; parse != nil {
+		return parse(data)
 	}
+	return formats.TableFromLines(data), nil
 }

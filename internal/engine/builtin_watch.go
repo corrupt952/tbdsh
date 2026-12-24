@@ -33,6 +33,7 @@ var watchBuiltins = []builtinSpec{
 			{"--diff", "highlight changed lines"},
 			{"--count", "stop after N frames"},
 		},
+		installed: whenUnsupported(parses(parseWatchArgs)),
 		run: func(ctx context.Context, s *Session, call builtinCall) builtinResult {
 			return exitStatus(s.builtinWatch(ctx, call.args, call.stdout, call.stderr))
 		},

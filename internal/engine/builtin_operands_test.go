@@ -11,6 +11,7 @@ import (
 )
 
 func TestBuiltinOperands_MoreThanAccepted_FailsWithMessage(t *testing.T) {
+	installOnly(t, nil)
 	dir := t.TempDir()
 	writeFixture(t, dir, "t.csv", "a\n1\n")
 	writeFixture(t, dir, "s.tsh", "true\n")
@@ -42,7 +43,7 @@ func TestBuiltinOperands_MoreThanAccepted_FailsWithMessage(t *testing.T) {
 		"abbr list x",
 		"hook list x",
 		"hook clear chpwd x",
-		"node list x",
+		"nodes list x",
 		"secret list x",
 		"secret set A first second",
 	} {
@@ -71,7 +72,7 @@ func TestSecretSet_ExtraOperand_StoresNothing(t *testing.T) {
 func TestOperandLists_SeveralNames_AppliesAll(t *testing.T) {
 	for line, want := range map[string]string{
 		"secret set A 1; secret set B 2; secret set C 3; secret unset A B; secret list": "C=<redacted>\n",
-		"node add a x; node add b y; node add c z; node rm a b; node list":              "c\tz\n",
+		"nodes add a x; nodes add b y; nodes add c z; nodes rm a b; nodes list":         "c\tz\n",
 		"complete a 1; complete b 2; complete c 3; complete -r a b; complete -l":        "c: 3\n",
 		"abbr a one; abbr b two; abbr remove a b; echo done":                            "done\n",
 	} {

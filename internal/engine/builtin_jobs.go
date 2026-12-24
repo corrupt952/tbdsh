@@ -41,11 +41,12 @@ var jobBuiltins = []builtinSpec{
 		},
 	},
 	{
-		name:     "kill",
-		category: categoryShell,
-		summary:  "send a signal to a process or job",
-		flags:    takesRawArguments,
-		readOnly: readOnlyBlocked,
+		name:      "kill",
+		category:  categoryShell,
+		summary:   "send a signal to a process or job",
+		installed: whenUnsupported(parses(parseKillArgs)),
+		flags:     takesRawArguments,
+		readOnly:  readOnlyBlocked,
 		run: func(_ context.Context, s *Session, call builtinCall) builtinResult {
 			return exitStatus(s.builtinKill(call.args, call.stderr))
 		},

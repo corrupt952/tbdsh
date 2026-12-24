@@ -97,7 +97,7 @@ func (s *Session) startBackground(ctx context.Context, run *pipelineRun, std std
 		std.in = bytes.NewReader(nil)
 	}
 	child := s.subshell(std)
-	if !run.negated && child.leadingProcesses(ctx, run.stages, std.err) == len(run.stages) {
+	if !run.negated && child.leadingProcesses(ctx, run.stages, stageInput{}, std.err) == len(run.stages) {
 		commands, err := child.resolveProcesses(ctx, run.stages)
 		if err == nil {
 			err = s.startProcessJob(ctx, commands, std)
@@ -248,27 +248,39 @@ func (s *Session) waitForJob(ctx context.Context, j *job, stderr io.Writer) int 
 	return exitCode
 }
 
+type killRequest struct {
+	signal  syscall.Signal
+	targets []string
+}
+
+func parseKillArgs(args []string) (killRequest, error) {
+	if len(args) == 0 || len(args[0]) < 2 || args[0][0] != '-' {
+		return killRequest{signal: syscall.SIGTERM, targets: args}, nil
+	}
+	signal, err := parseSignal(args[0][1:])
+	if err != nil {
+		return killRequest{}, &unsupportedUsageError{message: err.Error()}
+	}
+	return killRequest{signal: signal, targets: args[1:]}, nil
+}
+
 func (s *Session) builtinKill(args []string, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "kill: usage: kill [-SIG] <pid|%id>")
 		return 1
 	}
-	signal := syscall.SIGTERM
-	if strings.HasPrefix(args[0], "-") && len(args[0]) > 1 {
-		var err error
-		if signal, err = parseSignal(args[0][1:]); err != nil {
-			fmt.Fprintf(stderr, "kill: %v\n", err)
-			return 1
-		}
-		args = args[1:]
+	req, err := parseKillArgs(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "kill: %v\n", err)
+		return 1
 	}
-	if len(args) == 0 {
+	if len(req.targets) == 0 {
 		fmt.Fprintln(stderr, "kill: missing target pid or %job")
 		return 1
 	}
 	exitCode := 0
-	for _, target := range args {
-		if err := s.signalTarget(target, signal); err != nil {
+	for _, target := range req.targets {
+		if err := s.signalTarget(target, req.signal); err != nil {
 			fmt.Fprintf(stderr, "kill: %v\n", err)
 			exitCode = 1
 		}

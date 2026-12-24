@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuiltinFlags_Unknown_ExitsTwoNamingTheFlag(t *testing.T) {
+	installOnly(t, nil)
 	dir := t.TempDir()
 	writeFixture(t, dir, "a.csv", "k,v\n1,2\n")
 	for _, tc := range []struct{ line, flag string }{
@@ -25,8 +26,8 @@ func TestBuiltinFlags_Unknown_ExitsTwoNamingTheFlag(t *testing.T) {
 		{`open a.csv | join a.csv on k --outer`, "--outer"},
 		{`open a.csv | to-json --pretty`, "--pretty"},
 		{`open a.csv | write out.csv --append`, "--append"},
-		{`node add n host:1 --bad`, "--bad"},
-		{`node remove --bad n`, "--bad"},
+		{`nodes add n host:1 --bad`, "--bad"},
+		{`nodes remove --bad n`, "--bad"},
 		{`hook list --bad`, "--bad"},
 		{`hook add --once chpwd x`, "--once"},
 		{`secret list --bad`, "--bad"},
@@ -46,6 +47,7 @@ func TestBuiltinFlags_Unknown_ExitsTwoNamingTheFlag(t *testing.T) {
 }
 
 func TestWriters_UnknownFlag_CreatesNoFile(t *testing.T) {
+	installOnly(t, nil)
 	for _, line := range []string{`echo x | tee -a log`, `echo x | write --append log`} {
 		dir := t.TempDir()
 		run := runLine(dir, line)

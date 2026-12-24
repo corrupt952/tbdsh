@@ -48,6 +48,17 @@ func writeFixture(t *testing.T, dir, name, content string) string {
 	return path
 }
 
+func installOnly(t *testing.T, scripts map[string]string) {
+	t.Helper()
+	bin := t.TempDir()
+	for name, body := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+}
+
 func columnStrings(tbl *table.Table, name string) []string {
 	if tbl == nil {
 		return nil
