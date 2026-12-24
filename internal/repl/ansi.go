@@ -69,7 +69,7 @@ func escapeLength(s string) int {
 	return 0
 }
 
-func stripANSI(s string) string {
+func StripANSI(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	for len(s) > 0 {

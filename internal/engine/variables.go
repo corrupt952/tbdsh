@@ -191,8 +191,13 @@ func (s *Session) lookupScalarVar(name string) (string, bool) {
 func (s *Session) lookupTableVar(name string) (*table.Table, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	tbl, ok := s.tableVars[name]
-	return tbl, ok
+	if tbl, ok := s.tableVars[name]; ok {
+		return tbl, true
+	}
+	if id, ok := resultID(name); ok {
+		return s.results.find(id)
+	}
+	return nil, false
 }
 
 func (s *Session) buildChildEnv(extra []syntax.Assignment, ctx context.Context) []string {

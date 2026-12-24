@@ -54,7 +54,7 @@ func TestHighlight_RedirectSymbols_AreOneToken(t *testing.T) {
 
 func TestHighlight_Colors_DoNotChangeText(t *testing.T) {
 	line := "where -v \"日本\" | grep 'a\nb' > out; x 3µs &"
-	if got := stripANSI(testHighlighter().highlight(line)); got != line {
+	if got := StripANSI(testHighlighter().highlight(line)); got != line {
 		t.Fatalf("text = %q, want %q", got, line)
 	}
 }

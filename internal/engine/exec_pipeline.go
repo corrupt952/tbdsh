@@ -191,6 +191,7 @@ type segmentPlan struct {
 	length    int
 	processes int
 	takeLines bool
+	keeps     bool
 	sortTake  bool
 	lineLimit int
 	isLast    bool
@@ -211,10 +212,25 @@ func (s *Session) planSegment(ctx context.Context, stages []*stage, input stageI
 		if length, limit, ok := s.leadingTake(ctx, stages[plan.processes:], stderr); ok {
 			plan.length += length
 			plan.takeLines, plan.lineLimit = true, limit
+		} else if s.endsWithKeep(stages[plan.processes:]) {
+			plan.length++
+			plan.keeps = true
 		}
 	}
 	plan.isLast = plan.length == len(stages)
 	return plan
+}
+
+func (s *Session) endsWithKeep(stages []*stage) bool {
+	return len(stages) == 1 && hasOnlyArgs(stages[0].cmd) && len(stages[0].cmd.Args) == 1 &&
+		stages[0].cmd.Args[0].Raw == "keep" && !s.isFunction("keep")
+}
+
+func (s *Session) isFunction(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.funcs[name]
+	return ok
 }
 
 func (s *Session) leadingSortTake(ctx context.Context, stages []*stage, stderr io.Writer) (limit int, ok bool) {
@@ -282,10 +298,7 @@ func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer
 }
 
 func (s *Session) runsInShell(name string) bool {
-	s.mu.Lock()
-	_, isFunction := s.funcs[name]
-	s.mu.Unlock()
-	return isFunction || s.isBuiltin(name)
+	return s.isFunction(name) || s.isBuiltin(name)
 }
 
 func (s *Session) leadingTake(ctx context.Context, stages []*stage, stderr io.Writer) (length, limit int, ok bool) {
@@ -326,6 +339,12 @@ func (s *Session) runSegment(ctx context.Context, stages []*stage, plan segmentP
 			return interrupted(ctx)
 		}
 		return outcome{table: tbl, code: errCode(err), err: err}
+	}
+	if plan.keeps {
+		output := &keptOutput{screen: std.out, limit: maxKeptOutputBytes}
+		std.out = output
+		code, err := s.runProcesses(ctx, commands, std, true)
+		return outcome{table: output.finish(), code: code, printed: err == nil, err: err}
 	}
 	code, err := s.runProcesses(ctx, commands, std, plan.isLast)
 	return outcome{code: code, printed: err == nil, err: err}

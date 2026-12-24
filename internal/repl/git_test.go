@@ -65,7 +65,7 @@ func TestParseGitStatus_PorcelainOutput(t *testing.T) {
 		"## main...origin/main [ahead 2, behind 1]\n M a.go\n": "* ↑2 ↓1",
 	}
 	for raw, want := range cases {
-		if got := stripANSI(parseGitStatus(raw).format()); got != want {
+		if got := StripANSI(parseGitStatus(raw).format()); got != want {
 			t.Errorf("status of %q = %q, want %q", raw, got, want)
 		}
 	}

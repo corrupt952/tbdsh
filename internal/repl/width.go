@@ -7,7 +7,7 @@ import (
 )
 
 func stringWidth(s string) int {
-	return textwidth.String(stripANSI(s))
+	return textwidth.String(StripANSI(s))
 }
 
 func truncateWidth(s string, limit int) string {

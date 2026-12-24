@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/term"
@@ -44,6 +45,9 @@ func newShell(o options, stdin io.Reader, stdout, stderr io.Writer) *shell {
 		RawUnits:    o.rawUnits,
 		MaxRows:     sh.maxRows,
 		Arg0:        o.progName,
+		DescribeCommand: func(src string) string {
+			return redactSecrets(strings.TrimSpace(src))
+		},
 	})
 	return sh
 }

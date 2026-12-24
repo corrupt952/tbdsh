@@ -138,7 +138,13 @@ func (s *Session) namedTable(cmd *syntax.Command) (tbl *table.Table, found bool,
 	if len(word.Parts) != 1 || word.Parts[0].Kind != syntax.PartVar {
 		return nil, false, nil
 	}
-	tbl, found = s.lookupTableVar(word.Parts[0].Text)
+	name := word.Parts[0].Text
+	tbl, found = s.lookupTableVar(name)
+	if id, isResult := resultID(name); isResult && !found {
+		if _, isSet := s.lookupScalarVar(name); !isSet {
+			return nil, false, s.missingResult(id)
+		}
+	}
 	return tbl, found, nil
 }
 

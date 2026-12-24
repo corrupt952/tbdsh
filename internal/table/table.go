@@ -84,6 +84,15 @@ func (t *Table) RowCount() int {
 	return t.Cols[0].Len()
 }
 
+func (t *Table) SizeBytes() int64 {
+	var size int64
+	for i := range t.Cols {
+		c := &t.Cols[i]
+		size += int64(8*len(c.I64) + 8*len(c.F64) + len(c.Bool) + len(c.StrData) + 4*len(c.StrOff) + len(c.Nulls))
+	}
+	return size
+}
+
 func (t *Table) RowAt(row int) []any {
 	out := make([]any, len(t.Cols))
 	for i := range t.Cols {

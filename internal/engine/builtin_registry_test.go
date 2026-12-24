@@ -138,6 +138,7 @@ func TestBuiltinRegistry_DeclaredColumns_MatchProducedTable(t *testing.T) {
 		"ls":           "ls",
 		"grep":         "grep x a.txt",
 		"z":            "z -l",
+		"results":      "results",
 		"abbr":         "abbr add k v; abbr list",
 		"env-apply":    `env-apply '{"K":"v"}'`,
 		"env-rollback": `env-apply -q '{"K":"v"}'; env-rollback`,

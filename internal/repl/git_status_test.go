@@ -53,11 +53,11 @@ func TestReadGitStatus_WorkingTreeStates_AreMarkedWithoutWritingTheIndex(t *test
 	if err := os.WriteFile(file, []byte("b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := stripANSI(ReadGitStatus(context.Background(), dir)); got != "*" {
+	if got := StripANSI(ReadGitStatus(context.Background(), dir)); got != "*" {
 		t.Errorf("modified = %q", got)
 	}
 	gitIn(t, dir, "add", "f")
-	if got := stripANSI(ReadGitStatus(context.Background(), dir)); got != "+" {
+	if got := StripANSI(ReadGitStatus(context.Background(), dir)); got != "+" {
 		t.Errorf("staged = %q", got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

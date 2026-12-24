@@ -28,6 +28,8 @@ type Options struct {
 	MaxRows     int
 	PosArgs     []string
 	Arg0        string
+	// DescribeCommand returns the text that results shows for a command line, without its secrets.
+	DescribeCommand func(src string) string
 }
 
 type Result struct {
@@ -104,6 +106,7 @@ type Session struct {
 	nodes     map[string]nodeEntry
 	history   []repl.HistoryEntry
 	lastTable *table.Table
+	results   keptResults
 	cow       cowBits
 }
 
@@ -160,6 +163,7 @@ func (s *Session) subshell(std stdio) *Session {
 		funcs:       copyMap(s.funcs),
 		nodes:       copyMap(s.nodes),
 		lastTable:   s.lastTable,
+		results:     s.results,
 	}
 }
 
@@ -177,6 +181,7 @@ func (s *Session) cmdSubSession() *Session {
 		funcs:       s.funcs,
 		nodes:       s.nodes,
 		lastTable:   s.lastTable,
+		results:     s.results,
 		cow:         cowAll,
 	}
 }
@@ -350,7 +355,7 @@ func (s *Session) evaluate(ctx context.Context, src string, std stdio) outcome {
 	}
 	s.lastExitCode = out.code
 	if out.err == nil && out.table != nil {
-		s.lastTable = out.table
+		s.rememberResult(src, out.table)
 	}
 	return out
 }

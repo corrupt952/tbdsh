@@ -138,7 +138,7 @@ func (r *reverseSearch) row(cwd string, width int) string {
 	if row := b.String(); stringWidth(row) < width {
 		return row
 	}
-	return truncateWidth(stripANSI(b.String()), width-1)
+	return truncateWidth(StripANSI(b.String()), width-1)
 }
 
 func (r *reverseSearch) badges(entry HistoryEntry, cwd string) []string {

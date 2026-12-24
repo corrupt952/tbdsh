@@ -44,10 +44,26 @@ du -d 1 ~/src | sort disk_bytes desc | to-csv > usage.csv
 | Read the system | `ls`, `du`, `df`, `ps`, `ports`, `grep`, `http` |
 | Read files and text | `open`, `lines`, `from-csv`, `from-json`, `from-ltsv`, `from-toml`, `from-yaml`, `from-table` |
 | Transform | `where`, `select`, `drop`, `rename`, `derive`, `update`, `sort`, `take`, `skip`, `distinct`, `agg`, `join`, `each`, `flatten`, `transpose`, `get`, `split-col`, `parse` |
-| Write | `write`, `tee`, `to-csv`, `to-json`, `to-ltsv` |
+| Write | `write`, `tee`, `keep`, `to-csv`, `to-json`, `to-ltsv` |
 | Repeat | `watch` |
 
 `open` picks the format from the file extension. When `where` or `agg` follows it directly, the file is filtered while it is read, and large files are read in chunks instead of being loaded whole.
+
+### Results
+
+An interactive shell keeps the last 20 result tables, up to 64 MiB in total.
+
+| Form | Meaning |
+|---|---|
+| `$_` | The latest result |
+| `$_3` | Result number 3 |
+| `results` | List the kept results |
+| `results clear` | Forget them |
+| `let errors = $_` | Give a result a name so that it stays |
+
+Text that an external command prints is not kept unless you ask for it. `make | keep` shows the output as it arrives and keeps its newest 8 MiB, also when you stop the command with Ctrl-C.
+
+Results stay in the memory of the shell. They are never written to disk or passed to other processes, and they are gone when the shell exits.
 
 ### Units
 

@@ -62,7 +62,7 @@ func TestMenuRow_HintAndSelection(t *testing.T) {
 	if got, want := bytes.menuRow(10, 79, false), "  disk_bytes  "+ansiDim+"i64 [bytes]"+ansiReset; got != want {
 		t.Errorf("row = %q, want %q", got, want)
 	}
-	if got, want := stripANSI(branch.menuRow(10, 79, false)), "  main        git branch"; got != want {
+	if got, want := StripANSI(branch.menuRow(10, 79, false)), "  main        git branch"; got != want {
 		t.Errorf("aligned row = %q, want %q", got, want)
 	}
 	if got, want := bytes.menuRow(10, 16, true), ansiReverse+"  disk_bytes  i6"+ansiReset; got != want {
