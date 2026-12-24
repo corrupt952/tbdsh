@@ -19,7 +19,7 @@ func opSelect(tbl *table.Table, cols []string) (*table.Table, error) {
 		for _, name := range splitCommaWords(raw) {
 			ci := tbl.FindCol(name)
 			if ci < 0 {
-				return nil, fmt.Errorf("select: unknown column %q", name)
+				return nil, &unknownColumnError{fmt.Sprintf("select: unknown column %q", name)}
 			}
 			out.Cols = append(out.Cols, cloneColumn(&tbl.Cols[ci]))
 		}
@@ -35,7 +35,7 @@ func opDrop(tbl *table.Table, cols []string) (*table.Table, error) {
 	for _, raw := range cols {
 		for _, name := range splitCommaWords(raw) {
 			if tbl.FindCol(name) < 0 {
-				return nil, fmt.Errorf("drop: unknown column %q", name)
+				return nil, &unknownColumnError{fmt.Sprintf("drop: unknown column %q", name)}
 			}
 			dropped[name] = true
 		}

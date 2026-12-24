@@ -40,6 +40,10 @@ func (s *Session) readFirstLines(context.Context, []externalCommand, stdio, int)
 	return nil, errProcessGroupsUnsupported
 }
 
+func (s *Session) startProducer(context.Context, []externalCommand, stdio) (rowProducer, error) {
+	return nil, errProcessGroupsUnsupported
+}
+
 func (s *Session) startProcessJob(context.Context, []externalCommand, stdio) error {
 	return errProcessGroupsUnsupported
 }

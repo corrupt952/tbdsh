@@ -221,6 +221,7 @@ type externalCommand struct {
 	env       []string
 	redirects []syntax.Redirect
 	text      string
+	filters   []lineFilter
 }
 
 func (s *Session) resolveExternal(ctx context.Context, st *stage) (externalCommand, error) {

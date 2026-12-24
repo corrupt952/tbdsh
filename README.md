@@ -49,6 +49,12 @@ du -d 1 ~/src | sort disk_bytes desc | to-csv > usage.csv
 
 `open` picks the format from the file extension. When `where` or `agg` follows it directly, the file is filtered while it is read, and large files are read in chunks instead of being loaded whole.
 
+### Output that keeps coming
+
+`tail -f app.log | grep error` prints each match as it arrives.
+
+At an interactive prompt, rows appear as they arrive too when every stage works row by row: `where`, `select`, `drop`, `rename`, `derive`, `update`, `parse`, `split-col` with column names, `take`, `skip` and `grep`, reading `lines`, `from-json` (one object per line) or `from-ltsv`. A command that ends without a pause is still shown as one table. After `Ctrl-C`, `$_` holds the rows that were shown, up to about the last 100,000.
+
 ### Units
 
 | Type | Written as |

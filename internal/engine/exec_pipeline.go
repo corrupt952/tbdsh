@@ -147,6 +147,7 @@ func (s *Session) runStages(ctx context.Context, stages []*stage, std stdio) out
 		res, next = s.runFusedPrefix(ctx, stages)
 	}
 	var text []byte
+	streamsRows := s.showsRowsAsTheyArrive(std)
 	for next < len(stages) && res.err == nil {
 		if ctx.Err() != nil {
 			return interrupted(ctx)
@@ -157,6 +158,17 @@ func (s *Session) runStages(ctx context.Context, stages []*stage, std stdio) out
 			segment.in = bytes.NewReader(text)
 		}
 		plan := s.planSegment(ctx, stages[next:], input, std.err)
+		if streamsRows && plan.processes > 0 && !plan.isLast && !plan.takeLines {
+			if stream, ok := s.planRowStream(ctx, stages[next+plan.length:], std); ok {
+				var streamed bool
+				res, text, streamed = s.runRowStream(ctx, stages[next:next+plan.length], stream, segment)
+				if streamed {
+					break
+				}
+				next += plan.length
+				continue
+			}
+		}
 		var held captureBuffer
 		if !plan.isLast {
 			segment.out = &held
@@ -247,7 +259,7 @@ func (s *Session) leadingSortTake(ctx context.Context, stages []*stage, stderr i
 
 func (s *Session) leadingProcesses(ctx context.Context, stages []*stage, stderr io.Writer) int {
 	for i, st := range stages {
-		if !s.runsAsProcess(ctx, st, stderr) {
+		if !s.runsAsProcess(ctx, st, stderr) && (i == 0 || !s.runsAsLineFilter(ctx, st, stderr)) {
 			return i
 		}
 	}
@@ -255,7 +267,28 @@ func (s *Session) leadingProcesses(ctx context.Context, stages []*stage, stderr 
 }
 
 func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer) bool {
-	if !canRunProcessGroups || st.cmd.Remote != nil || len(st.cmd.Args) == 0 || st.cmd.HasRawArgs() || s.isReadOnly() {
+	if !canRunProcessGroups || s.isReadOnly() || !st.hasPlainWords() {
+		return false
+	}
+	name := st.cmd.Args[0].Raw
+	if _, isTable, err := s.namedTable(st.cmd); isTable || err != nil || (s.runsInShell(name) && !s.isBuiltinGrep(name)) {
+		return false
+	}
+	if st.expand(ctx, s, stderr) != nil || len(st.words) == 0 {
+		return false
+	}
+	if s.runsInShell(st.words[0]) && !s.needsInstalledGrep(st.words) {
+		return false
+	}
+	path, err := s.lookPath(st.words[0])
+	if err == nil {
+		st.resolvedPath = path
+	}
+	return err == nil
+}
+
+func (st *stage) hasPlainWords() bool {
+	if st.cmd.Remote != nil || len(st.cmd.Args) == 0 || st.cmd.HasRawArgs() {
 		return false
 	}
 	for _, w := range st.cmd.Args {
@@ -268,17 +301,7 @@ func (s *Session) runsAsProcess(ctx context.Context, st *stage, stderr io.Writer
 			return false
 		}
 	}
-	if _, isTable, err := s.namedTable(st.cmd); isTable || err != nil || s.runsInShell(st.cmd.Args[0].Raw) {
-		return false
-	}
-	if st.expand(ctx, s, stderr) != nil || len(st.words) == 0 || s.runsInShell(st.words[0]) {
-		return false
-	}
-	path, err := s.lookPath(st.words[0])
-	if err == nil {
-		st.resolvedPath = path
-	}
-	return err == nil
+	return true
 }
 
 func (s *Session) runsInShell(name string) bool {
@@ -316,9 +339,9 @@ func (s *Session) runSegment(ctx context.Context, stages []*stage, plan segmentP
 	if len(stages) == 1 {
 		return s.execCommand(ctx, stages[0], input, std)
 	}
-	commands, err := s.resolveProcesses(ctx, stages[:plan.processes])
+	commands, code, err := s.resolveProcesses(ctx, stages[:plan.processes])
 	if err != nil {
-		return failedOutcome(err)
+		return outcome{code: code, err: err}
 	}
 	if plan.takeLines {
 		tbl, err := s.readFirstLines(ctx, commands, std, plan.lineLimit)
@@ -327,19 +350,28 @@ func (s *Session) runSegment(ctx context.Context, stages []*stage, plan segmentP
 		}
 		return outcome{table: tbl, code: errCode(err), err: err}
 	}
-	code, err := s.runProcesses(ctx, commands, std, plan.isLast)
+	code, err = s.runProcesses(ctx, commands, std, plan.isLast)
 	return outcome{code: code, printed: err == nil, err: err}
 }
 
-func (s *Session) resolveProcesses(ctx context.Context, stages []*stage) ([]externalCommand, error) {
-	var commands []externalCommand
-	for _, st := range stages {
+func (s *Session) resolveProcesses(ctx context.Context, stages []*stage) (commands []externalCommand, code int, err error) {
+	for i, st := range stages {
+		if i > 0 && st.resolvedPath == "" {
+			filter, err := newLineFilter(st)
+			if err != nil {
+				return nil, exitGrepFailure, err
+			}
+			upstream := &commands[len(commands)-1]
+			upstream.filters = append(upstream.filters, filter)
+			upstream.text += " | " + commandText(st.cmd)
+			continue
+		}
 		command, err := s.resolveExternal(ctx, st)
 		if err != nil {
-			return nil, err
+			return nil, errCode(err), err
 		}
 		command.redirects = st.cmd.Redirects
 		commands = append(commands, command)
 	}
-	return commands, nil
+	return commands, 0, nil
 }

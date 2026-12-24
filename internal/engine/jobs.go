@@ -98,11 +98,12 @@ func (s *Session) startBackground(ctx context.Context, run *pipelineRun, std std
 	}
 	child := s.subshell(std)
 	if !run.negated && child.leadingProcesses(ctx, run.stages, std.err) == len(run.stages) {
-		commands, err := child.resolveProcesses(ctx, run.stages)
+		commands, code, err := child.resolveProcesses(ctx, run.stages)
 		if err == nil {
 			err = s.startProcessJob(ctx, commands, std)
+			code = errCode(err)
 		}
-		return outcome{code: errCode(err), printed: true, err: err}
+		return outcome{code: code, printed: true, err: err}
 	}
 	if sharesInput {
 		std.in = bytes.NewReader(nil)

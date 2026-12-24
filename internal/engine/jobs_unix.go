@@ -79,7 +79,13 @@ func (s *Session) reapJob(j *job, stderr io.Writer) {
 		case err == nil && res.Continued:
 			s.setJobState(j, jobRunning, 0)
 		default:
-			finished := outcome{code: exitCodeOf(res)}.withError(j.process.group.release())
+			group := j.process.group
+			releaseErr := group.release()
+			code, err := group.result(res)
+			if res.Signaled && res.Signal != unix.SIGPIPE {
+				code, err = exitCodeOf(res), nil
+			}
+			finished := outcome{code: code, err: err}.withError(releaseErr)
 			s.finishStatement(finished, stdio{err: stderr})
 			s.setJobState(j, jobDone, finished.code)
 			return

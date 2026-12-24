@@ -24,6 +24,9 @@ type processGroup struct {
 	handles    []*sys.ProcHandle
 	streams    *childStreams
 	redirected []*redirection
+	filters    sync.WaitGroup
+	lastFilter *builtinResult
+	released   chan struct{}
 }
 
 func (s *Session) startProcesses(ctx context.Context, commands []externalCommand, std stdio, foreground bool) (*processGroup, int, error) {
@@ -31,7 +34,7 @@ func (s *Session) startProcesses(ctx context.Context, commands []externalCommand
 	if err != nil {
 		return nil, 1, err
 	}
-	group := &processGroup{streams: streams}
+	group := &processGroup{streams: streams, released: make(chan struct{})}
 	var upstream *os.File
 	for i, command := range commands {
 		stageStd := streams.stdio
@@ -40,7 +43,8 @@ func (s *Session) startProcesses(ctx context.Context, commands []externalCommand
 		}
 		var downstream, output *os.File
 		code := 1
-		if i < len(commands)-1 {
+		isLast := i == len(commands)-1
+		if !isLast || len(command.filters) > 0 {
 			if downstream, output, err = os.Pipe(); err == nil {
 				stageStd.out = output
 			}
@@ -49,6 +53,10 @@ func (s *Session) startProcesses(ctx context.Context, commands []externalCommand
 			code, err = s.startProcess(ctx, group, command, stageStd, foreground && i == 0)
 		}
 		closeFiles(upstream, output)
+		if err == nil && len(command.filters) > 0 {
+			code = 1
+			downstream, err = s.startFilters(ctx, group, command.filters, downstream, std, isLast)
+		}
 		if err != nil {
 			closeFiles(downstream)
 			group.kill(unix.SIGTERM)
@@ -113,6 +121,8 @@ func (g *processGroup) reapAll() {
 func (g *processGroup) release() error {
 	g.streams.closeChildEnds()
 	g.streams.copies.Wait()
+	g.filters.Wait()
+	close(g.released)
 	var firstErr error
 	for _, redirected := range g.redirected {
 		if err := redirected.close(); err != nil && firstErr == nil {
@@ -203,11 +213,20 @@ func (s *Session) runProcesses(ctx context.Context, commands []externalCommand, 
 	}
 	if foreground && s.opts.Interactive && res.Signaled && res.Signal == unix.SIGINT {
 		s.interruptScript()
+		return exitInterrupted, nil
 	}
-	if code = exitCodeOf(res); code == 0 && ctx.Err() != nil {
-		code = exitInterrupted
+	code, err = group.result(res)
+	if ctx.Err() != nil && (code == 0 || group.lastFilter != nil) {
+		return exitInterrupted, nil
 	}
-	return code, nil
+	return code, err
+}
+
+func (g *processGroup) result(res sys.ProcWaitResult) (int, error) {
+	if g.lastFilter == nil {
+		return exitCodeOf(res), nil
+	}
+	return g.lastFilter.code, g.lastFilter.err
 }
 
 func (s *Session) suspend(group *processGroup, commands []externalCommand, std stdio, res sys.ProcWaitResult) int {
@@ -264,11 +283,11 @@ func (s *Session) readFirstLines(ctx context.Context, commands []externalCommand
 	}
 	std.out = write
 	group, _, err := s.startProcesses(ctx, commands, std, false)
-	closeFiles(write)
 	if err != nil {
-		closeFiles(read)
+		closeFiles(read, write)
 		return nil, err
 	}
+	group.closeAfterFilters(write)
 	stopInterrupting := group.interruptOnCancel(ctx)
 	lines := readLines(read, limit)
 	closeFiles(read)
@@ -299,15 +318,6 @@ func (g *processGroup) endAfterClosedPipe() {
 		g.reapAll()
 		close(exited)
 	}()
-	wait := 50 * time.Millisecond
-	for _, signal := range []unix.Signal{unix.SIGPIPE, unix.SIGTERM, unix.SIGKILL} {
-		select {
-		case <-exited:
-			return
-		case <-time.After(wait):
-			g.kill(signal)
-			wait = 100 * time.Millisecond
-		}
-	}
+	g.signalUntil(exited)
 	<-exited
 }

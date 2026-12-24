@@ -13,6 +13,14 @@ import (
 
 var errStringOrdering = errors.New("cannot order a string against a number (convert it with int(s) or float(s))")
 
+type unknownColumnError struct {
+	message string
+}
+
+func (e *unknownColumnError) Error() string {
+	return e.message
+}
+
 type exprEnv struct {
 	tbl     *table.Table
 	colMap  map[string]int
@@ -316,7 +324,7 @@ func (e *exprEnv) checkNames(expr syntax.Expr) error {
 				continue
 			}
 		}
-		return fmt.Errorf("unknown column or variable %q", name)
+		return &unknownColumnError{fmt.Sprintf("unknown column or variable %q", name)}
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"syscall"
 
 	"github.com/corrupt952/tbdsh/internal/sys"
 	"github.com/corrupt952/tbdsh/internal/table"
@@ -204,7 +205,13 @@ func (q grepQuery) filterLines(stdin io.Reader, stdout io.Writer, matches func(s
 	if stdin == nil {
 		return exitStatus(1)
 	}
-	scanner := bufio.NewScanner(stdin)
+	res, _ := q.copyMatchingLines(stdin, stdout, matches)
+	return res
+}
+
+func (q grepQuery) copyMatchingLines(in io.Reader, out io.Writer, matches func(string) bool) (res builtinResult, readAll bool) {
+	buffered := bufio.NewWriterSize(out, 64*1024)
+	scanner := bufio.NewScanner(flushingReader{r: in, pending: buffered})
 	scanner.Buffer(make([]byte, 0, 64*1024), maxGrepLineBytes)
 	found := 0
 	for lineNo := 1; !q.reachedLimit(found) && scanner.Scan(); lineNo++ {
@@ -214,15 +221,31 @@ func (q grepQuery) filterLines(stdin io.Reader, stdout io.Writer, matches func(s
 		}
 		found++
 		if q.lineNumbers {
-			fmt.Fprintf(stdout, "%d:%s\n", lineNo, line)
+			fmt.Fprintf(buffered, "%d:%s\n", lineNo, line)
 		} else {
-			fmt.Fprintln(stdout, line)
+			fmt.Fprintln(buffered, line)
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return failure(2, fmt.Errorf("grep: %w", err))
+	err := buffered.Flush()
+	if err == nil {
+		err = scanner.Err()
 	}
-	return exitStatus(grepExitCode(found))
+	if err != nil && !errors.Is(err, syscall.EPIPE) {
+		return failure(2, fmt.Errorf("grep: %w", err)), false
+	}
+	return exitStatus(grepExitCode(found)), err == nil && !q.reachedLimit(found)
+}
+
+type flushingReader struct {
+	r       io.Reader
+	pending *bufio.Writer
+}
+
+func (f flushingReader) Read(p []byte) (int, error) {
+	if err := f.pending.Flush(); err != nil {
+		return 0, err
+	}
+	return f.r.Read(p)
 }
 
 func grepExitCode(found int) int {
