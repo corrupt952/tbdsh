@@ -1,0 +1,37 @@
+version: 2
+
+builds:
+  - main: ./cmd/tbdsh
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+release:
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto
+
+changelog:
+  use: github
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Dependencies
+      regexp: '^.*?chore\(deps\)!?:.+$'
+      order: 2
+    - title: Others
+      order: 999
